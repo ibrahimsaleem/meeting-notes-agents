@@ -36,7 +36,7 @@ def _run_transcription(note_id: int, diarize: bool) -> None:
                 audio_bytes = f.read()
             if asr_config.load().get("provider") == "gemini":
                 cfg = lm_config.load()
-                model = cfg["model"] if "gemini" in cfg.get("model", "") else "gemini-2.5-flash"
+                model = cfg["model"] if "gemini" in cfg.get("model", "") else "gemini-flash-lite-latest"
                 data = transcribe_via_gemini(audio_bytes, os.path.basename(note.audio_file_path), cfg.get("api_key", ""), model)
             else:
                 data = transcribe_via_asr(

@@ -29,7 +29,7 @@ SCHEMA = {
 }
 
 
-def transcribe_via_gemini(audio_bytes: bytes, filename: str, api_key: str, model: str = "gemini-2.5-flash") -> dict:
+def transcribe_via_gemini(audio_bytes: bytes, filename: str, api_key: str, model: str = "gemini-flash-lite-latest") -> dict:
     if not api_key:
         raise ValueError("No Gemini API key set")
     if len(audio_bytes) > MAX_BYTES:

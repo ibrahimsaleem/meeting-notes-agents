@@ -20,7 +20,7 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
   const save = async () => {
     setMsg('Testing…');
     if (provider === 'gemini') {
-      await updateLMConfig({ base_url: GEMINI, model: model.includes('gemini') ? model : 'gemini-2.5-flash', output_mode: 'native', ...(key ? { api_key: key } : {}) });
+      await updateLMConfig({ base_url: GEMINI, model: model.includes('gemini') ? model : 'gemini-flash-lite-latest', output_mode: 'native', ...(key ? { api_key: key } : {}) });
       setHasKey(true); setKey('');
     } else {
       await updateLMConfig({ base_url: OLLAMA, api_key: '', output_mode: 'native' });
@@ -34,7 +34,7 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
     setMsg(s.connected ? `✓ Connected (${s.models.length} models)` : '✗ Could not connect — check key / Ollama');
   };
   const card = (id: 'ollama' | 'gemini', title: string, sub: string) => (
-    <button onClick={() => { setProvider(id); if (id === 'gemini') setModel('gemini-2.5-flash'); else setModel(''); }}
+    <button onClick={() => { setProvider(id); if (id === 'gemini') setModel('gemini-flash-lite-latest'); else setModel(''); }}
       className={`flex-1 rounded-xl border p-4 text-left ${provider === id ? 'border-violet-400 bg-violet-500/10' : 'border-white/10 hover:border-white/20'}`}>
       <div className="font-semibold">{title}</div><div className="text-xs text-zinc-400">{sub}</div>
     </button>);

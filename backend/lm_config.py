@@ -37,7 +37,7 @@ GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 # Hosted deploys set GEMINI_API_KEY: Gemini becomes the default engine and the key
 # never has to be typed into the UI. A key saved from the UI takes precedence.
 if os.getenv("GEMINI_API_KEY"):
-    DEFAULTS.update(base_url=GEMINI_URL, model="gemini-2.5-flash", output_mode="native")
+    DEFAULTS.update(base_url=GEMINI_URL, model="gemini-flash-lite-latest", output_mode="native")
 
 
 def load() -> dict:
