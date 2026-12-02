@@ -123,3 +123,9 @@ app.mount("/uploads", StaticFiles(directory=_UPLOADS_DIR), name="uploads")
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+# One-service deploy: the built frontend is served by this same app (see root Dockerfile).
+_STATIC_DIR = os.getenv("STATIC_DIR", "")
+if _STATIC_DIR and os.path.isdir(_STATIC_DIR):
+    app.mount("/", StaticFiles(directory=_STATIC_DIR, html=True), name="frontend")

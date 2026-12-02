@@ -1,238 +1,111 @@
-# Meeting Notes Agent
+# Meeting Notes Agents
 
-A local-first web app that transcribes audio recordings and turns them into structured meeting notes with self-hosted AI. Everything — audio, transcripts, notes, and the models — stays on your machine.
+Upload a meeting recording and a team of AI agents turns it into a transcript, a summary, action items and decisions, while you watch each agent work.
+
+**Built by Muaaz Mulla and Nomaan Ekram Sharif.** Advisor: Dr. Azamat Zhamanov.
+
+Based on the open-source [meeting-notes-agent-app](https://github.com/jiangchenwo/meeting-notes-agent-app) by jiangchenwo (Apache-2.0). This version has a redesigned single-screen dark UI with live agent status, a Gemini option for the AI engine, hosted transcription, and one-service deployment.
 
 ## What it does
 
-```
-Upload Audio → Select Project + Domain + Template → Transcribe → Summarize → Export
-```
+`Upload audio  →  Transcribe  →  Agents summarize  →  Review  →  Export`
 
-1. Drop in an audio file (MP3, WAV, M4A up to 2 GB)
-2. Assign it to a **project** and pick a **domain** (General, Education, Healthcare, Interview, Project)
-3. The local ASR service transcribes it, with optional speaker diarization
-4. A local LLM runs a multi-agent workflow that writes a summary, action items, and domain-specific suggestions
-5. Review, edit, and export the notes as Markdown or plain text
+- Drag and drop MP3, WAV or M4A.
+- Tabs for Summary, Action items (owner and deadline), Decisions and Transcript.
+- Export as Markdown or plain text, or copy.
+- Choose the AI engine in the settings button: local **Ollama** or cloud **Gemini**.
 
-## Features
-
-**AI agents write your notes** — each transcript runs a pipeline of focused agents on your local LLM:
-
-- **Multi-agent pipeline** — a Summarizer, extractors for action items and decisions, and domain agents for interviews and lectures
-- **Self-checking** — a critic agent grades each draft and retries weak steps, keeping the best result
-- **Live progress** — watch every agent's status, score, and duration
-- **Customizable** — set the agent steps, critique targets, and prompts per template
-- **Project context** — a shared system prompt and knowledge base feed every agent
-
-**Also:** local transcription with speaker diarization · note search, labels, and bulk actions · Markdown / text export · all config in-app (no `.env`) · optional [Phoenix](https://docs.arize.com/phoenix) tracing
-
-**Roadmap:** RAG / semantic search across notes · real-time microphone transcription · calendar, webhook (Notion / Obsidian), and folder-watch integrations · multi-user & auth
-
-## Getting started
-
-The app runs in **Docker** (frontend + backend via `docker compose`). Two things stay on the host: **LM Studio** and the **ASR service** (it needs direct GPU access).
-
-### Prerequisites
-
-- Docker (Desktop on Mac/Windows, or Engine + the compose plugin on Linux)
-- [LM Studio](https://lmstudio.ai) running with a model loaded (default port `1234`)
-- Python 3.12+ and [uv](https://docs.astral.sh/uv/) — for the host-native ASR service
-
-### 1. Start the ASR service (host-native)
-
-```bash
-cd asr-service
-uv sync
-./start.sh    # serves on http://localhost:9000
-```
-
-See [`asr-service/README.md`](asr-service/README.md) for model caching and details.
-
-### 2. Start the app
-
-```bash
-make up      # builds both images and starts the app at http://localhost:8080
-make logs    # tail logs
-make down    # stop
-```
-
-(These are thin wrappers around `docker compose` — `docker compose up -d --build` works too.)
-
-### 3. Verify connections
-
-Open http://localhost:8080 → **Settings**. The defaults already point at your host machine for both LM Studio (`:1234`) and the ASR service (`:9000`) — click **Test connection** on each. All connection settings (base URLs, model, token limits, system prompt) live on this page.
-
-All app data — the database, uploaded audio, and settings — persists on a single Docker volume and survives container recreation; data from an earlier version is migrated automatically on startup.
-
-### Deploying to another machine
-
-Publish multi-arch images to a registry, then pull them on the target host (the ASR service must still be set up host-native there):
-
-```bash
-make buildx REGISTRY=ghcr.io/you TAG=1.0    # build + push (linux/amd64 + arm64)
-make pull up REGISTRY=ghcr.io/you TAG=1.0   # on the target host
-```
-
-### Development (without Docker)
-
-For hot reload, run the backend and frontend directly (Node.js 20+ required):
-
-```bash
-cd backend && uv sync
-uv run uvicorn main:app --reload   # http://localhost:8000
-
-cd frontend && npm install
-npm run dev                        # http://localhost:5173, proxies /api → :8000
-```
-
-In this mode, point Settings → ASR / LM Studio at `http://localhost:9000` and `http://localhost:1234/v1`. The module map, data model, API surface, pipeline internals, and eval harness are documented in [backend/README.md](backend/README.md).
-
-## How to use
-
-### 1. Upload a recording
-
-On the **Home** page, drag-and-drop an audio file (MP3, WAV, M4A) onto the upload zone, or click to browse. The file appears as a note block with status **Pending**.
-
-### 2. Assign context
-
-Click the note block's name to open it. In the right panel, assign:
-
-- **Project** — groups related recordings and injects shared context into the LLM
-- **Domain** — selects which agents run (General, Education, Healthcare, Interview, Project)
-- **Template** — selects the prompt that drives the summary output
-
-### 3. Transcribe
-
-Click **Transcribe**. When it finishes, the timestamped transcript appears in the Segments and Full Text tabs — speakers can be renamed, and the Full Text tab is editable before summarizing.
-
-### 4. Generate notes
-
-Click **Summarize** (it becomes **Re-summarize** once a summary exists). The Summary tab shows live per-agent progress — each step with its status, retries, quality score, and duration — then switches to the finished notes. Use **Preview Prompt** to inspect the exact prompt before running.
-
-Results appear across tabs, each editable inline:
-
-- **Summary** — structured narrative in Markdown
-- **Action Items** — checklist with owner, deadline, and priority
-- **Suggestions** — domain-specific output (see table below)
-
-### 5. Export
-
-Use the **Export** button on any note to download it as Markdown or plain text, or the copy button on each tab to paste into Notion, Obsidian, or any other tool.
-
-### Managing projects
-
-Open **Projects** to create and organize projects. Inside a project:
-
-- **Overview** — see all recordings; rename or update the description
-- **System Prompt** — a persona instruction applied to every note in this project (e.g. "Focus on engineering decisions and ticket references")
-- **Knowledge Base** — Markdown context (team members, glossary, recurring topics) injected automatically when generating notes
-
-### Settings
-
-Everything is configured in-app and persists across restarts: the ASR service URL, the LM Studio endpoint (plus model, token limits, system prompt, structured-output mode), and the optional tracing toggle. **Test connection** buttons verify each service is reachable.
-
-## How it works
-
-Instead of one "summarize everything" prompt, each note runs a short **pipeline of focused agents** built on [Pydantic AI](https://ai.pydantic.dev). Every agent has a single job and a narrow prompt, a critic scores the important outputs against a rubric, and any step that falls short is retried with the critique as feedback. Everything runs serially against your local LM Studio endpoint — one model, one call at a time.
-
-### The agents
+## The agents
 
 | Agent | Job | Output |
-| --- | --- | --- |
-| **Summarizer** | The narrative summary — one section per topic, keeping the names, numbers, decisions, and outcomes | Markdown text |
-| **ActionItemExtractor** | Concrete tasks, each with an owner, deadline, and priority | Structured list |
-| **DecisionLogger** | Explicit decisions and the rationale behind them | Structured list |
-| **InterviewAgent** | Candidate highlights, red/green flags, suggested follow-up questions | Structured |
-| **LectureAgent** | Key concepts, learning objectives, assignments, quiz questions | Structured |
-| **Critic** | Scores another agent's output 0–10 against a rubric and returns specific revision advice — it grades, it never rewrites | Score + issues |
+|---|---|---|
+| Transcriber | Speech to timestamped text | Segments + full text |
+| Summarizer | Topic-by-topic summary keeping names, numbers, decisions | Markdown |
+| ActionItemExtractor | Tasks with owner, deadline, priority | Structured list |
+| DecisionLogger | Decisions and their rationale | Structured list |
+| Critic | Scores a draft 0-10 and requests a retry; grades, never rewrites | Score + issues |
+| Assembler | Combines outputs into the final notes | Notes |
 
-The Summarizer always emits plain Markdown; the extractor and analysis agents return schema-constrained JSON, so their fields map straight to the UI tabs.
+InterviewAgent and LectureAgent also exist for interview and lecture domains (not used in the default flow).
 
-### The pipeline
+The Critic scores coverage (0-4), accuracy (0-3), specificity (0-2) and structure (0-1). The total is recomputed in code, and a step below the threshold re-runs with the critique as feedback; the best attempt is kept.
 
-```
-Transcript
-  │
-  ├─ Chunk        only if it exceeds the model's context window:
-  │               summarize each chunk, then condense into one transcript
-  │
-  ├─ Extract      serial run of the domain's agents:
-  │               Summarizer → ActionItemExtractor → DecisionLogger / domain agent
-  │
-  ├─ Critique     the Critic scores selected steps; a step below the threshold
-  │  + retry      is re-run with the critique in its prompt (up to max_retries).
-  │               The best-scoring attempt is kept — never a worse retry.
-  │
-  ├─ Verify       no LLM: schema-shape checks + domain risk flags
-  │               (e.g. a "needs review" flag on medical/clinical content)
-  │
-  └─ Assemble     pure Python: Summary · Action Items · Suggestions
-```
+## Architecture
 
-The critic scores four dimensions — coverage (0–4), accuracy (0–3), specificity (0–2), and structure (0–1) — and the total is recomputed in Python from those parts, so the model can't inflate its own grade. Below the domain's threshold the step retries with the specific misses named as feedback; a long meeting that comes back with a too-short summary also gets an explicit "expand this" note.
+| Layer | Choice |
+|---|---|
+| Frontend | React, TypeScript, Vite, Tailwind, Framer Motion |
+| Backend | FastAPI, SQLite, Pydantic AI |
+| Transcription | Local: MLX-Whisper service (Apple Silicon). Hosted: Gemini audio |
+| LLM | Ollama (any OpenAI-compatible local server) or Google Gemini |
 
-### What each domain extracts
+In production one Docker image serves the API and the built frontend from the same URL.
 
-The note's domain decides which agents run alongside the Summarizer, and which outputs get a critique pass:
+## Deploy on Render (one URL for everything)
 
-| Domain         | Beyond the summary                                                           | Quality-checked                |
-| -------------- | ---------------------------------------------------------------------------- | ------------------------------ |
-| **General**    | Action items, decision log                                                   | Summary                        |
-| **Education**  | Key concepts, learning objectives, assignments, quiz questions, action items | Summary + lecture extraction   |
-| **Healthcare** | Action items                                                                 | Summary + action items         |
-| **Interview**  | Candidate highlights, red/green flags, suggested follow-up questions         | Summary + candidate assessment |
-| **Project**    | Action items, decision log with rationale                                    | Summary                        |
+1. Push this repo to GitHub (already done if you are reading this there).
+2. In Render: **New > Blueprint**, select this repo. `render.yaml` creates one Docker web service.
+3. When prompted, set `GEMINI_API_KEY` (get one at https://aistudio.google.com/apikey), or leave it empty and paste a key in the app's settings after deploy.
+4. Open the service URL. Upload an audio file and watch the agents run.
 
-### Customizing the workflow
+Environment variables:
 
-A template can override the agent workflow for any note it's assigned to — edit **Advanced: Agent Workflow** in the template editor:
+| Variable | Purpose |
+|---|---|
+| `GEMINI_API_KEY` | Optional. Makes Gemini the default engine so no key has to be typed. A key saved from the UI takes precedence. |
+| `ASR_PROVIDER` | `gemini` (set by the image and `render.yaml`) uses Gemini for transcription. `local` uses the Whisper service. |
+| `PORT` | Set by Render. |
 
-```json
-{
-  "steps": ["Summarizer", "ActionItemExtractor", "DecisionLogger"],
-  "critique_steps": ["Summarizer"],
-  "critique_threshold": 8,
-  "max_retries": 2
-}
-```
+Notes for hosted use:
 
-The four fields:
+- Render free instances sleep when idle and have no disk, so notes and settings are lost on restart. Add a Render disk mounted at `/data` (paid plan) to keep them.
+- The engine settings are global to the service. Whoever saves a key sets it for everyone using that URL, and the server never sends the saved key back to the browser. Do not share the URL publicly if the key is yours and you do not want others spending its quota.
+- Hosted transcription accepts files up to about 14 MB. Gemini's free tier allows about 15 requests per minute.
+- Gemini receives the audio and transcript text.
 
-- **`steps`** — the agents to run, in order (1–8). A step can be a bare name or `{"agent": "Summarizer", "prompt_override": "…"}` to swap the prompt for that step only.
-- **`critique_steps`** — which of those steps the Critic reviews. Must be a subset of `steps`.
-- **`critique_threshold`** — the 0–10 score a step must reach; below it, the step retries with feedback.
-- **`max_retries`** — how many extra attempts a below-threshold step gets (0–3).
+## Run locally
 
-Invalid configs are rejected on save; anything omitted falls back to the domain default.
-
-### Tracing (optional)
-
-Every AI run can emit traces — prompts, outputs, per-step latency and token usage — to a local Arize Phoenix instance. Everything stays on your machine.
+Requirements: Node 20+, Python 3.12+, [uv](https://docs.astral.sh/uv/), and either Ollama or a Gemini key.
 
 ```bash
-uvx arize-phoenix serve   # Phoenix UI at http://localhost:6006
+# 1. Backend (http://localhost:8000)
+cd backend && uv sync
+uv run uvicorn main:app --reload
+
+# 2. Frontend (http://localhost:5173, proxies /api to :8000)
+cd frontend && npm install && npm run dev
 ```
 
-Then enable **Settings → Tracing (Phoenix)** in the app (no restart needed). A "capture content" toggle omits prompt/response text from traces for sensitive recordings. When the app runs in Docker, set the endpoint to `http://host.docker.internal:6006` so the container reaches Phoenix on your host.
+Transcription, pick one:
 
-## Repository layout
+- **Local Whisper (Apple Silicon):** `cd asr-service && uv sync && ./start.sh` (serves :9000; set `HF_HUB_OFFLINE=0` on the first run to download the model).
+- **Gemini:** start the backend with `ASR_PROVIDER=gemini GEMINI_API_KEY=your-key`.
 
-| Path                         | What it is                                                                                                     |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| [backend/](backend/)         | FastAPI API, agentic pipeline, eval harness —**[backend/README.md](backend/README.md)** is the full reference |
-| [frontend/](frontend/)       | React + TypeScript + Vite web app                                                                              |
-| [asr-service/](asr-service/) | Host-native transcription + diarization service (own README)                                                   |
-| [docs/](docs/)               | Benchmark & methodology notes ([eval-agentic-vs-baseline.md](docs/eval-agentic-vs-baseline.md))                |
+Then open http://localhost:5173, click the settings button at the bottom left, choose **Local · Ollama** or **Cloud · Gemini**, and press **Save & test**.
 
-## Stack
+Run the whole thing in Docker the same way Render does:
 
-| Layer         | Choice                                                                |
-| ------------- | ---------------------------------------------------------------------- |
-| Frontend      | React + TypeScript + Vite, Tailwind CSS                               |
-| Backend       | Python + FastAPI, SQLite                                              |
-| Transcription | Host-native ASR service — MLX-Whisper (Metal) + pyannote diarization |
-| LLM           | LM Studio (or any OpenAI-compatible local endpoint)                   |
+```bash
+docker build -t meeting-notes-agents .
+docker run -p 8000:8000 -e GEMINI_API_KEY=your-key meeting-notes-agents   # http://localhost:8000
+```
+
+## Tests
+
+```bash
+cd backend
+DATABASE_URL=sqlite:////tmp/mna-test.db uv run pytest -q
+```
+
+Point `DATABASE_URL` at a throwaway file, otherwise the tests write into your real app database.
+
+## Known limitations
+
+- No speaker labels unless the local ASR service has a HuggingFace token and pyannote license.
+- Local Whisper needs Apple Silicon; use `ASR_PROVIDER=gemini` elsewhere.
+- Real-time microphone transcription, semantic search and calendar or Notion integrations are not built.
+- Tested with synthetic recordings and the backend unit tests, not yet with real meetings.
 
 ## License
 
-[Apache 2.0](LICENSE)
+Apache-2.0. See [LICENSE](LICENSE).

@@ -65,6 +65,7 @@ def restore_defaults(db: Session = Depends(get_db)):
 class LMConfigUpdate(BaseModel):
     base_url: Optional[str] = None
     model: Optional[str] = None
+    api_key: Optional[str] = None
     max_tokens: Optional[int] = None
     max_response_tokens: Optional[int] = None
     global_system_prompt: Optional[str] = None
@@ -73,7 +74,7 @@ class LMConfigUpdate(BaseModel):
 
 @router.get("/llm")
 def get_llm_config():
-    return lm_config.load()
+    return lm_config.public(lm_config.load())
 
 
 @router.put("/llm")
@@ -83,6 +84,8 @@ def update_llm_config(payload: LMConfigUpdate):
         cfg["base_url"] = payload.base_url.strip()
     if payload.model is not None:
         cfg["model"] = payload.model.strip()
+    if payload.api_key is not None:
+        cfg["api_key"] = payload.api_key.strip()
     if payload.max_tokens is not None:
         cfg["max_tokens"] = max(512, min(128000, payload.max_tokens))
     if payload.max_response_tokens is not None:
@@ -93,8 +96,8 @@ def update_llm_config(payload: LMConfigUpdate):
         if payload.output_mode not in ("native", "prompted"):
             raise HTTPException(422, "output_mode must be 'native' or 'prompted'")
         cfg["output_mode"] = payload.output_mode
-    lm_config.save(cfg)
-    return cfg
+    lm_config.save({k: v for k, v in cfg.items() if k != "has_api_key"})
+    return lm_config.public(cfg)
 
 
 @router.get("/lm-studio/status")
@@ -103,7 +106,7 @@ def lm_studio_status():
     base_url = cfg["base_url"].rstrip("/")
     try:
         with httpx.Client(timeout=3) as client:
-            resp = client.get(f"{base_url}/models")
+            resp = client.get(f"{base_url}/models", headers={"Authorization": f"Bearer {cfg.get('api_key') or 'x'}"})
             if resp.status_code == 200:
                 models = [m.get("id", "") for m in resp.json().get("data", [])]
                 return {"connected": True, "models": models}
@@ -158,6 +161,9 @@ def update_asr_config(payload: ASRConfigUpdate):
 
 @router.get("/asr/status")
 def asr_status():
+    if asr_config.load().get("provider") == "gemini":
+        ok = bool(lm_config.load().get("api_key"))
+        return {"base_url": "gemini", "connected": ok, "models_loaded": ok}
     configured_url = asr_config.load()["base_url"]
     base_url = configured_url.rstrip("/")
     try:

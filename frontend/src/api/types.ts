@@ -137,6 +137,8 @@ export interface LMStudioStatus {
 export interface LMConfig {
   base_url: string;
   model: string;
+  api_key?: string;
+  has_api_key?: boolean;
   max_tokens: number;
   max_response_tokens: number;
   global_system_prompt: string;

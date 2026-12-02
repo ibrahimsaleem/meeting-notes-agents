@@ -1,4 +1,5 @@
 import datetime
+import logging
 import json
 import os
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -9,6 +10,8 @@ from database import get_db, SessionLocal
 from models import NoteBlock, Transcription
 from asr_client import transcribe_via_asr
 import asr_config
+import lm_config
+from gemini_asr import transcribe_via_gemini
 
 router = APIRouter(prefix="/api/notes", tags=["transcription"])
 
@@ -27,12 +30,17 @@ def _run_transcription(note_id: int, diarize: bool) -> None:
         try:
             with open(note.audio_file_path, "rb") as f:
                 audio_bytes = f.read()
-            data = transcribe_via_asr(
-                audio_bytes,
-                os.path.basename(note.audio_file_path),
-                diarize=diarize,
-                base_url=asr_config.load()["base_url"],
-            )
+            if asr_config.load().get("provider") == "gemini":
+                cfg = lm_config.load()
+                model = cfg["model"] if "gemini" in cfg.get("model", "") else "gemini-2.5-flash"
+                data = transcribe_via_gemini(audio_bytes, os.path.basename(note.audio_file_path), cfg.get("api_key", ""), model)
+            else:
+                data = transcribe_via_asr(
+                    audio_bytes,
+                    os.path.basename(note.audio_file_path),
+                    diarize=diarize,
+                    base_url=asr_config.load()["base_url"],
+                )
 
             segments = data.get("segments", [])
             full_text = data.get("full_text", "") or ""
@@ -62,7 +70,8 @@ def _run_transcription(note_id: int, diarize: bool) -> None:
             note.updated_at = datetime.datetime.utcnow()
             db.commit()
 
-        except Exception:
+        except Exception as e:
+            logging.getLogger("uvicorn.error").error("Transcription failed for note %s: %s", note_id, type(e).__name__ + ": " + str(e)[:300])
             note.status = "error"
             note.updated_at = datetime.datetime.utcnow()
             db.commit()

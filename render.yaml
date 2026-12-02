@@ -1,0 +1,13 @@
+# Render Blueprint: New + > Blueprint > pick this repo. One web service = backend + frontend.
+services:
+  - type: web
+    name: meeting-notes-agents
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free            # free instances sleep when idle and lose data on restart (no disk)
+    healthCheckPath: /api/health
+    envVars:
+      - key: GEMINI_API_KEY   # optional: set here, or paste the key in the app's engine settings
+        sync: false
+      - key: ASR_PROVIDER     # hosted transcription via Gemini (local Whisper needs Apple Metal)
+        value: gemini

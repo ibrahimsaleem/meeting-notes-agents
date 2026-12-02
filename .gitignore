@@ -240,3 +240,10 @@ pyrightconfig.json
 docs/
 backend/eval/results/
 data/
+# Secrets / local state
+.env
+.env.*
+.DS_Store
+.venv/
+__pycache__/
+*.pyc

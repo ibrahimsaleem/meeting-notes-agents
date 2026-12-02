@@ -42,7 +42,7 @@ def build_model(cfg: dict) -> OpenAIChatModel:
         cfg.get("model") or "local-model",
         provider=OpenAIProvider(
             base_url=cfg["base_url"].rstrip("/"),
-            api_key="lm-studio",  # LM Studio ignores the key; the client requires one
+            api_key=cfg.get("api_key") or "lm-studio",  # local servers ignore it; the client requires one
         ),
         profile=_local_endpoint_profile(cfg),
     )

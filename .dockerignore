@@ -1,0 +1,11 @@
+**/node_modules
+**/.venv
+**/__pycache__
+frontend/dist
+backend/uploads
+backend/*.db*
+backend/lm_config.json
+backend/asr_config.json
+asr-service
+.git
+.env

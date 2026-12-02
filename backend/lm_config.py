@@ -1,3 +1,4 @@
+import os
 from config_store import load_json, save_json
 
 _CONFIG_NAME = "lm_config.json"
@@ -21,6 +22,7 @@ DEFAULT_SYSTEM_PROMPT = (
 DEFAULTS = {
     "base_url": "http://host.docker.internal:1234/v1",
     "model": "",
+    "api_key": "",  # blank for local servers; set for hosted APIs (e.g. Gemini)
     "max_tokens": 40960,
     "max_response_tokens": 2048,
     "global_system_prompt": DEFAULT_SYSTEM_PROMPT,
@@ -31,8 +33,24 @@ DEFAULTS = {
 }
 
 
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+# Hosted deploys set GEMINI_API_KEY: Gemini becomes the default engine and the key
+# never has to be typed into the UI. A key saved from the UI takes precedence.
+if os.getenv("GEMINI_API_KEY"):
+    DEFAULTS.update(base_url=GEMINI_URL, model="gemini-2.5-flash", output_mode="native")
+
+
 def load() -> dict:
-    return load_json(_CONFIG_NAME, DEFAULTS)
+    cfg = load_json(_CONFIG_NAME, DEFAULTS)
+    if "googleapis" in cfg.get("base_url", "") and not cfg.get("api_key"):
+        cfg["api_key"] = os.getenv("GEMINI_API_KEY", "").strip()
+    cfg["api_key"] = (cfg.get("api_key") or "").strip()  # pasted keys often carry whitespace / CR
+    return cfg
+
+
+def public(cfg: dict) -> dict:
+    """Config safe to send to the browser: never includes the API key."""
+    return {**{k: v for k, v in cfg.items() if k != "api_key"}, "has_api_key": bool(cfg.get("api_key"))}
 
 
 def save(data: dict) -> None:
