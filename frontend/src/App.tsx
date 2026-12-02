@@ -7,6 +7,7 @@ import { uploadAudio } from './api/upload';
 import { startTranscription, getTranscription } from './api/transcribe';
 import { startSummarization, getSummary, getAsrStatus, getLMStudioStatus, getLMConfig } from './api/summarize';
 import { getWorkflowRun, getWorkflowSteps } from './api/workflow';
+import { apiFetch } from './api/client';
 import { getDomains } from './api/domains';
 import { exportNote, copyText } from './api/export';
 import type { NoteBlock, Summary, Transcription, WorkflowStep } from './api/types';
@@ -27,6 +28,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('summary');
   const [settings, setSettings] = useState(false);
   const [err, setErr] = useState('');
+  const [why, setWhy] = useState('');
   const [drag, setDrag] = useState(false);
   const [health, setHealth] = useState({ asr: false, llm: false, model: '' });
   const auto = useRef(new Set<number>());
@@ -63,6 +65,11 @@ export default function App() {
       setSteps(s.steps); setPlan(r.run?.workflow_plan?.steps.map((x) => x.agent) ?? null);
     };
     load();
+    setWhy('');
+    if (note.status === 'error') {
+      Promise.all([apiFetch<{ error: string | null }>(`/notes/${id}/error`).catch(() => ({ error: null })), getWorkflowRun(id).catch(() => ({ run: null }))])
+        .then(([a, b]) => setWhy(a.error || b.run?.error_message || ''));
+    }
     if (note.status === 'done') { getSummary(id).then(setSummary).catch(() => setSummary(null)); }
     else setSummary(null);
     if (note.status !== 'pending' && note.status !== 'transcribing') getTranscription(id).then(setTr).catch(() => setTr(null)); else setTr(null);
@@ -144,7 +151,7 @@ export default function App() {
             </div>
             {note.audio_url && <audio controls src={note.audio_url} className="h-9 w-full opacity-80" />}
             {err && <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">{err}</div>}
-            {note.status === 'error' && <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">Something failed. Check the AI engine (⚙) and try again.</div>}
+            {note.status === 'error' && <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">Something failed. Check the AI engine (⚙) and try again.{why && <div className="mono mt-2 break-all text-xs text-red-200/80">{why}</div>}</div>}
 
             <section><div className="mb-2 text-xs font-medium uppercase tracking-widest text-zinc-500">Agent pipeline</div><Agents nodes={nodes} /></section>
             <ActivityLog steps={steps} note={note} />

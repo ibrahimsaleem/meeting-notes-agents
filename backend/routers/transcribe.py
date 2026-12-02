@@ -1,5 +1,6 @@
 import datetime
 import logging
+import httpx
 import json
 import os
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -14,6 +15,9 @@ import lm_config
 from gemini_asr import transcribe_via_gemini
 
 router = APIRouter(prefix="/api/notes", tags=["transcription"])
+
+LAST_ERROR: dict[int, str] = {}  # in-memory: why the last transcription of a note failed
+
 
 
 def _run_transcription(note_id: int, diarize: bool) -> None:
@@ -71,7 +75,11 @@ def _run_transcription(note_id: int, diarize: bool) -> None:
             db.commit()
 
         except Exception as e:
-            logging.getLogger("uvicorn.error").error("Transcription failed for note %s: %s", note_id, type(e).__name__ + ": " + str(e)[:300])
+            msg = type(e).__name__ + ": " + str(e)[:300]
+            if isinstance(e, httpx.HTTPStatusError):
+                msg = f"Transcription service returned {e.response.status_code}: {e.response.text[:300]}"
+            LAST_ERROR[note_id] = msg
+            logging.getLogger("uvicorn.error").error("Transcription failed for note %s: %s", note_id, msg)
             note.status = "error"
             note.updated_at = datetime.datetime.utcnow()
             db.commit()
@@ -94,8 +102,14 @@ def start_transcription(
         raise HTTPException(400, "Note has no audio file")
     if note.status == "transcribing":
         raise HTTPException(409, "Already transcribing")
+    LAST_ERROR.pop(note_id, None)
     background_tasks.add_task(_run_transcription, note_id, diarize)
     return {"status": "started"}
+
+
+@router.get("/{note_id}/error")
+def get_error(note_id: int):
+    return {"error": LAST_ERROR.get(note_id)}
 
 
 @router.get("/{note_id}/transcription")
